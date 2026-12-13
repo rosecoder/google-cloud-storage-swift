@@ -121,7 +121,10 @@ internal final class SignedURLLocalHTTPServer: Sendable {
     }
   }
 
-  /// Synchronous teardown for `InMemoryStorage.deinit` (NIO has no async `deinit`). Idempotent.
+  /// Teardown for `InMemoryStorage.deinit`. Idempotent.
+  ///
+  /// Doesn't wait for the event loop group to stop: `deinit` often runs on a Swift concurrency
+  /// thread, and blocking every one of them in parallel tests deadlocks the shutdown.
   func shutdown() {
     let shouldShutdown = shutdownState.withLock { done in
       if done { return false }
@@ -129,7 +132,7 @@ internal final class SignedURLLocalHTTPServer: Sendable {
       return true
     }
     guard shouldShutdown else { return }
-    try? group.syncShutdownGracefully()
+    group.shutdownGracefully { _ in }
   }
 
   // MARK: - HTTP handler
